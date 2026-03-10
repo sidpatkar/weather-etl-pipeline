@@ -1,0 +1,41 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Raw data loaded by the Python ingestion script
+    schema: raw
+    tables:
+      - name: weather_hourly
+        description: Hourly weather observations for Dutch cities from Open-Meteo API
+        columns:
+          - name: id
+            description: Auto-incrementing primary key
+          - name: city
+            description: City name
+            tests:
+              - accepted_values:
+                  values: ["Amsterdam", "Rotterdam", "The Hague", "Utrecht", "Eindhoven"]
+          - name: timestamp_utc
+            description: Observation timestamp in UTC
+            tests:
+              - not_null
+
+models:
+  - name: stg_weather
+    description: Cleaned and standardized weather observations
+    columns:
+      - name: weather_id
+        description: Surrogate key from raw table
+        tests:
+          - unique
+          - not_null
+      - name: city
+        tests:
+          - not_null
+      - name: observed_at
+        description: Observation timestamp (UTC)
+        tests:
+          - not_null
+      - name: temperature_celsius
+        tests:
+          - not_null

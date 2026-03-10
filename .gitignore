@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env
+logs/
+airflow-logs/
+dbt/weather_dbt/target/
+dbt/weather_dbt/dbt_packages/
+dbt/weather_dbt/logs/
+postgres-data/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+dbt/weather_dbt/.user.yml

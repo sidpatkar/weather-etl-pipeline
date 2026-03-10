@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: mart_daily_summary
+    description: Daily weather summary per city with human-readable descriptions
+    columns:
+      - name: city
+        tests:
+          - not_null
+      - name: weather_date
+        tests:
+          - not_null
+      - name: avg_temperature_celsius
+        tests:
+          - not_null
+
+  - name: mart_city_comparison
+    description: Cross-city weather comparison aggregated over the full date range
+    columns:
+      - name: city
+        tests:
+          - unique
+          - not_null
