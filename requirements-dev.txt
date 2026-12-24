@@ -1,0 +1,6 @@
+-r requirements.txt
+ruff==0.17.8
+mypy==2.5.0
+pytest==9.2.0
+types-psycopg2==2.9.21.20261224
+types-requests==2.33.0.20261030
