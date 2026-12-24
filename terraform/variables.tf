@@ -25,3 +25,9 @@ variable "max_bytes_per_query" {
   type        = number
   default     = 104857600 # 100 MiB, about $0.0005 per query
 }
+
+variable "first_date" {
+  description = "Oldest date Athena looks for. Lower it before backfilling older dates. Each day in the range costs one S3 LIST request per unfiltered query, so keep it recent."
+  type        = string
+  default     = "2026-10-01"
+}

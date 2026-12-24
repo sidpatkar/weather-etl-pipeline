@@ -59,7 +59,7 @@ resource "aws_glue_catalog_table" "raw" {
     "projection.enabled"                               = "true"
     "projection.${each.value.partition}.type"          = "date"
     "projection.${each.value.partition}.format"        = "yyyy-MM-dd"
-    "projection.${each.value.partition}.range"         = "2022-01-01,NOW"
+    "projection.${each.value.partition}.range"         = "${var.first_date},NOW"
     "projection.${each.value.partition}.interval"      = "1"
     "projection.${each.value.partition}.interval.unit" = "DAYS"
     "storage.location.template"                        = "s3://${aws_s3_bucket.weather.bucket}/${each.value.prefix}/${each.value.partition}=$${${each.value.partition}}/"
