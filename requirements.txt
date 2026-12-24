@@ -1,4 +1,6 @@
+# Ingestion. boto3 and pyarrow match the versions in the Airflow base image.
 requests==2.32.3
 pandas==2.2.3
 psycopg2-binary==2.9.10
-dbt-postgres==1.9.0
+boto3==1.35.36
+pyarrow==16.1.0

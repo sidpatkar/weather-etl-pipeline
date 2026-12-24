@@ -29,3 +29,17 @@ CREATE TABLE raw.weather_hourly (
 CREATE INDEX idx_weather_city ON raw.weather_hourly (city);
 CREATE INDEX idx_weather_timestamp ON raw.weather_hourly (timestamp_utc);
 CREATE INDEX idx_weather_ingested ON raw.weather_hourly (ingested_at);
+
+
+-- One row per attempt to load one city-day, failed attempts included.
+CREATE TABLE raw.pipeline_runs (
+    run_id           TEXT          NOT NULL,
+    logical_date     DATE          NOT NULL,
+    city             VARCHAR(50)   NOT NULL,
+    status           VARCHAR(10)   NOT NULL,
+    rows_extracted   INTEGER       NOT NULL,
+    rows_loaded      INTEGER       NOT NULL,
+    started_at       TIMESTAMP     NOT NULL,
+    duration_seconds DOUBLE PRECISION NOT NULL,
+    error            TEXT
+);
