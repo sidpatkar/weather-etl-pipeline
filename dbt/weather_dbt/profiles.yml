@@ -1,7 +1,7 @@
 weather_dbt:
-  target: dev
+  target: "{{ env_var('PIPELINE_TARGET', 'local') }}"
   outputs:
-    dev:
+    local:
       type: postgres
       host: "{{ env_var('WAREHOUSE_HOST', 'localhost') }}"
       port: "{{ env_var('WAREHOUSE_PORT', '5432') | int }}"
@@ -9,4 +9,13 @@ weather_dbt:
       password: "{{ env_var('WAREHOUSE_PASSWORD', 'warehouse') }}"
       dbname: "{{ env_var('WAREHOUSE_DB', 'weather_warehouse') }}"
       schema: public
+      threads: 2
+    aws:
+      type: athena
+      region_name: "{{ env_var('AWS_REGION', 'eu-central-1') }}"
+      work_group: weather
+      database: awsdatacatalog
+      schema: weather
+      s3_staging_dir: "s3://{{ env_var('WEATHER_BUCKET', 'unset') }}/athena-results/"
+      s3_data_dir: "s3://{{ env_var('WEATHER_BUCKET', 'unset') }}/dbt/"
       threads: 2

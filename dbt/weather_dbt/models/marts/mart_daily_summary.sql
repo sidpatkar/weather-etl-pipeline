@@ -1,3 +1,11 @@
+{# table_type only matters on Athena: merge needs Iceberg, plain Parquet has no row updates. #}
+{{ config(
+    materialized='incremental',
+    unique_key=['city', 'weather_date'],
+    incremental_strategy='merge' if target.type == 'athena' else 'delete+insert',
+    table_type='iceberg'
+) }}
+
 select
     city,
     weather_date,
@@ -5,7 +13,7 @@ select
     avg_temperature_celsius,
     min_temperature_celsius,
     max_temperature_celsius,
-    round((max_temperature_celsius - min_temperature_celsius)::numeric, 1) as temperature_range_celsius,
+    round(max_temperature_celsius - min_temperature_celsius, 1) as temperature_range_celsius,
 
     avg_humidity_pct,
     total_precipitation_mm,
@@ -29,3 +37,4 @@ select
     end as data_quality
 
 from {{ ref('int_daily_weather') }}
+{{ load_window('weather_date') }}
