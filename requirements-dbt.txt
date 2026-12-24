@@ -1,0 +1,4 @@
+# Installed in its own virtualenv: dbt and Airflow need different protobuf versions.
+dbt-core==1.12.8
+dbt-postgres==1.9.0
+dbt-athena==1.11.3

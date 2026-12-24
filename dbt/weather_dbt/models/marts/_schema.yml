@@ -3,21 +3,33 @@ version: 2
 models:
   - name: mart_daily_summary
     description: Daily weather summary per city with human-readable descriptions
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [city, weather_date]
     columns:
       - name: city
-        tests:
+        data_tests:
           - not_null
       - name: weather_date
-        tests:
+        data_tests:
           - not_null
       - name: avg_temperature_celsius
-        tests:
+        data_tests:
           - not_null
 
   - name: mart_city_comparison
     description: Cross-city weather comparison aggregated over the full date range
     columns:
       - name: city
-        tests:
+        data_tests:
+          - unique
+          - not_null
+
+  - name: mart_pipeline_runs
+    description: Load history per date, with attempts, failure rate, rows and duration
+    columns:
+      - name: logical_date
+        data_tests:
           - unique
           - not_null

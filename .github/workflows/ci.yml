@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Lint, types, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - run: pytest
+
+  dbt:
+    name: dbt on Postgres, parse for Athena
+    runs-on: ubuntu-latest
+    env:
+      DBT_PROFILES_DIR: dbt/weather_dbt
+      DBT_PROJECT_DIR: dbt/weather_dbt
+      PGPASSWORD: airflow
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: airflow
+          POSTGRES_PASSWORD: airflow
+          POSTGRES_DB: airflow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U airflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dbt.txt
+      # Parsing needs no AWS account. It catches broken Jinja, refs and config for Athena.
+      - name: Parse for Athena
+        run: dbt parse --target aws
+      - name: Create warehouse and load two sample days
+        run: |
+          psql -h localhost -U airflow -d airflow -v ON_ERROR_STOP=1 -f sql/init.sql
+          psql -h localhost -U airflow -d weather_warehouse -v ON_ERROR_STOP=1 -f tests/sample_data.sql
+      - name: Compile
+        run: dbt compile
+      - name: Full build and tests
+        run: dbt build
+      - name: Incremental rebuild of one day
+        run: |
+          dbt build --vars '{"start_date": "2026-12-02", "end_date": "2026-12-02"}'
+
+  terraform:
+    name: Terraform fmt and validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate

@@ -3,14 +3,18 @@ version: 2
 models:
   - name: int_daily_weather
     description: Hourly weather data aggregated to daily level per city
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [city, weather_date]
     columns:
       - name: city
-        tests:
+        data_tests:
           - not_null
       - name: weather_date
         description: Calendar date of the observations
-        tests:
+        data_tests:
           - not_null
       - name: avg_temperature_celsius
-        tests:
+        data_tests:
           - not_null

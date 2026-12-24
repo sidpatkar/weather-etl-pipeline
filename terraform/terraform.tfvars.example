@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars, which git ignores.
+alert_email           = "you@example.com"
+trusted_principal_arn = "arn:aws:iam::123456789012:user/your-user"

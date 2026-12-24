@@ -1,0 +1,11 @@
+# AWS mode: same Airflow, but data goes to S3 and dbt runs on Athena.
+#   docker compose -f docker-compose.yml -f docker-compose.aws.yml up -d
+# Needs WEATHER_BUCKET in .env and a fresh aws/session.json (see README).
+services:
+  airflow-scheduler:  # runs the tasks, so the only service that needs AWS access
+    environment:
+      PIPELINE_TARGET: aws
+      WEATHER_BUCKET: ${WEATHER_BUCKET:?set WEATHER_BUCKET in .env}
+      AWS_REGION: ap-south-1
+    volumes:
+      - ./aws:/home/airflow/.aws:ro
