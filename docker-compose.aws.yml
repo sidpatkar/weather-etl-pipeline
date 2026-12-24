@@ -6,6 +6,6 @@ services:
     environment:
       PIPELINE_TARGET: aws
       WEATHER_BUCKET: ${WEATHER_BUCKET:?set WEATHER_BUCKET in .env}
-      AWS_REGION: eu-central-1
+      AWS_REGION: ap-south-1
     volumes:
       - ./aws:/home/airflow/.aws:ro

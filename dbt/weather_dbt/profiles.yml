@@ -12,7 +12,7 @@ weather_dbt:
       threads: 2
     aws:
       type: athena
-      region_name: "{{ env_var('AWS_REGION', 'eu-central-1') }}"
+      region_name: "{{ env_var('AWS_REGION', 'ap-south-1') }}"
       work_group: weather
       database: awsdatacatalog
       schema: weather

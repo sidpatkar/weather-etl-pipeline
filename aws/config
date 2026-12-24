@@ -1,5 +1,5 @@
 # Mounted into the scheduler as ~/.aws. session.json (ignored by git) holds temporary
 # credentials for the pipeline role only, so the container never sees your own.
 [default]
-region = eu-central-1
+region = ap-south-1
 credential_process = cat /home/airflow/.aws/session.json
