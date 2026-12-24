@@ -14,3 +14,9 @@ Thumbs.db
 .vscode/
 .idea/
 dbt/weather_dbt/.user.yml
+
+# Terraform: state and tfvars hold account details
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
