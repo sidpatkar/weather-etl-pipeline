@@ -1,8 +1,9 @@
 # The pipeline assumes this role through an AWS CLI profile and gets short-lived
 # credentials, so there is no pipeline access key to store or leak.
 resource "aws_iam_role" "pipeline" {
-  name               = "weather-etl-pipeline"
-  assume_role_policy = data.aws_iam_policy_document.trust.json
+  name                 = "weather-etl-pipeline"
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
+  max_session_duration = 43200 # 12 hours, so one session covers a day of work
 }
 
 data "aws_iam_policy_document" "trust" {

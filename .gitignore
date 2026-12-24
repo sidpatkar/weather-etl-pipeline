@@ -20,3 +20,6 @@ dbt/weather_dbt/.user.yml
 *.tfstate
 *.tfstate.*
 *.tfvars
+
+# Temporary AWS credentials for the container
+aws/session.json
