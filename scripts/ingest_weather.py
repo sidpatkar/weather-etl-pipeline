@@ -1,18 +1,20 @@
 """
-Pulls hourly weather data from the Open-Meteo API for 5 Dutch cities
-and loads it into PostgreSQL (raw.weather_hourly).
+Loads one day of hourly weather for 5 Dutch cities from the Open-Meteo API into
+PostgreSQL or S3, depending on PIPELINE_TARGET.
 
-Can be run standalone or called by Airflow:
-    python scripts/ingest_weather.py
+Called daily by Airflow, or by hand from the repo root:
+    python -m scripts.ingest_weather [YYYY-MM-DD]     (default: yesterday, UTC)
 """
 
-import os
 import logging
-from datetime import datetime, timedelta
+import sys
+import time
+from datetime import date, timedelta
 
 import requests
-import psycopg2
-from psycopg2.extras import execute_values
+
+from scripts import open_meteo
+from scripts.storage import RunRecord, Storage, get_storage, utc_now
 
 logging.basicConfig(
     level=logging.INFO,
@@ -26,132 +28,65 @@ CITIES = {
     "The Hague":  {"lat": 52.0705, "lon": 4.3007},
     "Utrecht":    {"lat": 52.0907, "lon": 5.1214},
     "Eindhoven":  {"lat": 51.4416, "lon": 5.4697},
-}
-
-API_BASE_URL = "https://api.open-meteo.com/v1/forecast"
-HOURLY_VARIABLES = [
-    "temperature_2m",
-    "relative_humidity_2m",
-    "precipitation",
-    "wind_speed_10m",
-    "wind_direction_10m",
-    "weather_code",
-]
+}  # fmt: skip
 
 
-def get_db_connection():
-    return psycopg2.connect(
-        host=os.getenv("WAREHOUSE_HOST", "localhost"),
-        port=os.getenv("WAREHOUSE_PORT", "5432"),
-        dbname=os.getenv("WAREHOUSE_DB", "weather_warehouse"),
-        user=os.getenv("WAREHOUSE_USER", "warehouse"),
-        password=os.getenv("WAREHOUSE_PASSWORD", "warehouse"),
-    )
+def load_city_day(
+    storage: Storage, session: requests.Session, city: str, target_date: str, run_id: str
+) -> RunRecord:
+    """Extract, archive, validate and load one city-day. Always leaves a run record."""
+    lat, lon = CITIES[city]["lat"], CITIES[city]["lon"]
+    started_at, clock = utc_now(), time.monotonic()
+    extracted = loaded = 0
+    error = None
 
-
-def fetch_weather_data(city: str, lat: float, lon: float, date: str) -> list[dict]:
-    """Fetch one day of hourly weather data for a single city."""
-    params = {
-        "latitude": lat,
-        "longitude": lon,
-        "hourly": ",".join(HOURLY_VARIABLES),
-        "start_date": date,
-        "end_date": date,
-        "timezone": "UTC",
-    }
-
-    logger.info(f"Fetching weather data for {city} on {date}")
-    response = requests.get(API_BASE_URL, params=params, timeout=30)
-    response.raise_for_status()
-
-    hourly = response.json()["hourly"]
-
-    rows = []
-    for i, timestamp in enumerate(hourly["time"]):
-        rows.append({
-            "city": city,
-            "latitude": lat,
-            "longitude": lon,
-            "timestamp_utc": timestamp,
-            "temperature_c": hourly["temperature_2m"][i],
-            "humidity_pct": hourly["relative_humidity_2m"][i],
-            "precipitation_mm": hourly["precipitation"][i],
-            "wind_speed_kmh": hourly["wind_speed_10m"][i],
-            "wind_direction": hourly["wind_direction_10m"][i],
-            "weather_code": hourly["weather_code"][i],
-        })
-
-    logger.info(f"  Got {len(rows)} hourly records for {city}")
-    return rows
-
-
-def load_to_postgres(rows: list[dict]):
-    """Bulk insert rows into raw.weather_hourly. Skips duplicates via ON CONFLICT."""
-    if not rows:
-        logger.warning("No rows to load!")
-        return
-
-    conn = get_db_connection()
     try:
-        cur = conn.cursor()
-
-        values = [
-            (
-                r["city"], r["latitude"], r["longitude"], r["timestamp_utc"],
-                r["temperature_c"], r["humidity_pct"], r["precipitation_mm"],
-                r["wind_speed_kmh"], r["wind_direction"], r["weather_code"],
-            )
-            for r in rows
-        ]
-
-        insert_sql = """
-            INSERT INTO raw.weather_hourly (
-                city, latitude, longitude, timestamp_utc,
-                temperature_c, humidity_pct, precipitation_mm,
-                wind_speed_kmh, wind_direction, weather_code
-            )
-            VALUES %s
-            ON CONFLICT (city, timestamp_utc) DO NOTHING
-        """
-
-        execute_values(cur, insert_sql, values)
-        conn.commit()
-        logger.info(f"Loaded {len(values)} rows into raw.weather_hourly")
-
+        body = open_meteo.fetch(session, lat, lon, target_date)
+        # Archived before validation, so a response that breaks the load can be inspected.
+        storage.save_raw(city, target_date, body)
+        rows = open_meteo.parse(body, city, lat, lon, target_date)
+        extracted = len(rows)
+        loaded = storage.load_hourly(city, target_date, rows)
+        logger.info("%s %s: loaded %d rows", target_date, city, loaded)
     except Exception as e:
-        conn.rollback()
-        logger.error(f"Database error: {e}")
-        raise
-    finally:
-        conn.close()
+        # One city must not stop the others; run() fails the task once all were tried.
+        logger.exception("%s %s failed", target_date, city)
+        error = f"{type(e).__name__}: {e}"
+
+    record = RunRecord(
+        run_id=run_id,
+        logical_date=date.fromisoformat(target_date),
+        city=city,
+        status="failed" if error else "success",
+        rows_extracted=extracted,
+        rows_loaded=loaded,
+        started_at=started_at,
+        duration_seconds=round(time.monotonic() - clock, 3),
+        error=error,
+    )
+    storage.record_run(record)
+    return record
 
 
-def run(execution_date: str | None = None):
-    """Main entry point. Defaults to yesterday if no date is provided."""
-    if execution_date is None:
-        target_date = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
-    else:
-        target_date = execution_date
+def run(
+    execution_date: str | None = None, run_id: str | None = None, storage: Storage | None = None
+) -> int:
+    """Load every city for one date. Returns the rows loaded, raises if any city failed."""
+    target_date = execution_date or (utc_now().date() - timedelta(days=1)).isoformat()
+    run_id = run_id or f"manual__{utc_now().isoformat(timespec='seconds')}"
+    storage = storage or get_storage()
 
-    logger.info(f"Starting weather ingestion for {target_date}")
-    logger.info(f"Cities: {', '.join(CITIES.keys())}")
+    with open_meteo.build_session() as session:
+        records = [load_city_day(storage, session, city, target_date, run_id) for city in CITIES]
 
-    all_rows = []
-    for city, coords in CITIES.items():
-        try:
-            rows = fetch_weather_data(city, coords["lat"], coords["lon"], target_date)
-            all_rows.extend(rows)
-        except requests.RequestException as e:
-            logger.error(f"Failed to fetch data for {city}: {e}")
+    failed = [f"{r.city} ({r.error})" for r in records if r.error]
+    if failed:
+        raise RuntimeError(f"Ingestion for {target_date} failed for: {'; '.join(failed)}")
 
-    if all_rows:
-        load_to_postgres(all_rows)
-    else:
-        logger.error("No data fetched for any city!")
-        raise RuntimeError("Ingestion failed: no data fetched")
-
-    logger.info(f"Ingestion complete: {len(all_rows)} total rows for {target_date}")
+    total = sum(r.rows_loaded for r in records)
+    logger.info("Ingestion complete: %d rows for %s", total, target_date)
+    return total
 
 
 if __name__ == "__main__":
-    run()
+    run(sys.argv[1] if len(sys.argv) > 1 else None)
