@@ -213,9 +213,4 @@ an incremental run, parses it for Athena, and validates the Terraform.
 - Terraform state is stored locally, which suits one person. A team would need a shared backend.
 - The run history covers ingestion. dbt's own timings are in the Airflow logs.
 
-## More
-
-[docs/LEARNING.md](docs/LEARNING.md) explains each part, how each AWS service is used, and
-answers ten common questions about the design.
-
 Weather data by [Open-Meteo](https://open-meteo.com/). Code under the [MIT License](LICENSE).
